@@ -18,10 +18,16 @@ class OpenRouterService:
     MODEL = "google/gemini-2.5-pro"  # OpenRouter模型
     
     # AWS Bedrock 配置
-    # Claude Sonnet 4.6（2026-07 实测 Sonnet 5 在本账号被 Bedrock 账号级封锁："not available for this account"，解锁后可改为 us.anthropic.claude-sonnet-5）
-    BEDROCK_MODEL = "us.anthropic.claude-sonnet-4-6"
-    BEDROCK_REGION = settings.AWS_BEDROCK_REGION
-    BEDROCK_MAX_TOKENS = 64000
+    # 文章总结使用 Claude Sonnet 5.5（adaptive thinking，effort=medium）
+    BEDROCK_MODEL = "us.anthropic.claude-sonnet-5-5"
+    # Sonnet 5.5 在本账号的 us-east-2 / us-east-1 被 Bedrock 账号级封锁（"not available for this account"），
+    # 实测只有 us-west-2 可用，所以总结区域固定为 us-west-2。
+    # 注意：不要改成 settings.AWS_BEDROCK_REGION，那是聊天（deepseek.py）共用的区域配置。
+    BEDROCK_REGION = "us-west-2"
+    # 思考档位：Sonnet 5.5 只支持 thinking.type=adaptive + output_config.effort，不再支持 temperature
+    BEDROCK_EFFORT = "medium"
+    # 实测 128000 非流式调用可用（输入与 max_tokens 之和不受 200K 限制）
+    BEDROCK_MAX_TOKENS = 128000
     
     @staticmethod
     async def get_prompt_data(lang: str, channel: str = None, content: str = None) -> Optional[str]:
@@ -147,9 +153,46 @@ class OpenRouterService:
             return False
 
     @staticmethod
+    def build_bedrock_request(prompt: str, content: str) -> Dict[str, Any]:
+        """构建 Bedrock Sonnet 5.5 的 Messages API 请求体
+
+        Sonnet 5.5 不接受 temperature；思考通过 adaptive + effort 控制。
+        """
+        return {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": OpenRouterService.BEDROCK_MAX_TOKENS,
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": OpenRouterService.BEDROCK_EFFORT},
+            "messages": [
+                {
+                    "role": "user",
+                    "content": f"Please follow my requirement to summary the content\n\n{prompt}\n\n{content}"
+                }
+            ]
+        }
+
+    @staticmethod
+    def extract_bedrock_text(response: Dict[str, Any]) -> str:
+        """从 Bedrock 响应中提取文本
+
+        开启思考后 content[0] 可能是 thinking 块（没有 text 字段），
+        所以必须遍历并只拼接 type == "text" 的块。
+
+        Raises:
+            ValueError: 响应中没有任何文本块
+        """
+        blocks = (response or {}).get('content') or []
+        texts = [b.get('text', '') for b in blocks if b.get('type') == 'text']
+        text = ''.join(texts)
+        if not text:
+            block_types = [b.get('type') for b in blocks]
+            raise ValueError(f"Bedrock响应中没有文本块，content块类型: {block_types}")
+        return text
+
+    @staticmethod
     @retry_decorator()
     async def call_bedrock_api(prompt: str, content: str, request_id: int, lang: str) -> Optional[Dict[str, Any]]:
-        """调用 AWS Bedrock API (Claude Sonnet 4.6)
+        """调用 AWS Bedrock API (Claude Sonnet 5.5, medium effort)
         
         Args:
             prompt: 提示词
@@ -182,21 +225,12 @@ class OpenRouterService:
             )
             
             # 构建请求数据 - 使用Messages API格式
-            request_data = {
-                "anthropic_version": "bedrock-2023-05-31",
-                "max_tokens": OpenRouterService.BEDROCK_MAX_TOKENS,
-                "temperature": 0.1,
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": f"Please follow my requirement to summary the content\n\n{prompt}\n\n{content}"
-                    }
-                ]
-            }
+            request_data = OpenRouterService.build_bedrock_request(prompt, content)
             
             logger.info(f"正在调用AWS Bedrock API...")
             logger.info(f"模型: {OpenRouterService.BEDROCK_MODEL}")
             logger.info(f"区域: {OpenRouterService.BEDROCK_REGION}")
+            logger.info(f"思考档位: adaptive, effort={OpenRouterService.BEDROCK_EFFORT}")
             logger.info(f"输入内容长度: {len(content)} 字符")
             
             # boto3 同步调用必须放到线程池，否则会堵死整个 FastAPI 事件循环
@@ -214,14 +248,20 @@ class OpenRouterService:
             # 记录token使用情况
             usage = bedrock_response.get('usage', {})
             if usage:
+                thinking_tokens = (usage.get('output_tokens_details') or {}).get('thinking_tokens', 0)
                 logger.info(f"Bedrock Token使用情况: 输入={usage.get('input_tokens', 0)}, "
-                          f"输出={usage.get('output_tokens', 0)}")
+                          f"输出={usage.get('output_tokens', 0)}, 思考={thinking_tokens}")
             
-            # 转换为OpenRouter格式以保持兼容性
+            stop_reason = bedrock_response.get('stop_reason')
+            logger.info(f"Bedrock stop_reason: {stop_reason}")
+            if stop_reason == 'max_tokens':
+                logger.warning(f"Bedrock输出达到max_tokens上限({OpenRouterService.BEDROCK_MAX_TOKENS})，总结可能被截断")
+            
+            # 转换为OpenRouter格式以保持兼容性（只取text块，跳过thinking块）
             response_data = {
                 'choices': [{
                     'message': {
-                        'content': bedrock_response['content'][0]['text']
+                        'content': OpenRouterService.extract_bedrock_text(bedrock_response)
                     }
                 }],
                 'model': OpenRouterService.BEDROCK_MODEL,
