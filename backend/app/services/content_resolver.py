@@ -9,6 +9,7 @@ from .platform_parser.xiaoyuzhou import XiaoYuZhouParser
 from .platform_parser.wechat import WeChatParser
 from .platform_parser.bilibili import BilibiliParser
 from .platform_parser.github import GitHubParser
+from .platform_parser.x import XParser
 
 class ContentResolver:
     """内容解析服务"""
@@ -24,6 +25,7 @@ class ContentResolver:
             YouTubeParser(),
             ApplePodcastParser(),
             SpotifyParser(),
+            XParser(),
             WebPageParser()
         ]
     

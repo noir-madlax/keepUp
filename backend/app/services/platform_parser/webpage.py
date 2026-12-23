@@ -17,7 +17,8 @@ class WebPageParser(PlatformParser):
             'youtube.com', 'youtu.be',
             'podcasts.apple.com',
             'open.spotify.com',
-            'xiaoyuzhoufm.com'
+            'xiaoyuzhoufm.com',
+            'x.com', 'twitter.com',
         ]
         return not any(platform in url for platform in known_platforms)
     

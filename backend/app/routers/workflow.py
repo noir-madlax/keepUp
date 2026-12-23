@@ -60,7 +60,7 @@ async def process_summary_content(request_id: int, languages: list[str]) -> list
     
     for lang in languages:
         # 根据内容类型和语言选择工作流ID
-        if channel == 'webpage':
+        if channel in ('webpage', 'x'):
             workflow_id = (
                 settings.COZE_WEB_SUMMARY_ID_ZH if lang == 'zh'
                 else settings.COZE_WEB_SUMMARY_ID_EN

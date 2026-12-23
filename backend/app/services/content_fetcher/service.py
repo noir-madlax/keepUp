@@ -7,6 +7,7 @@ from .webpage import WebPageFetcher
 from .file import FileFetcher
 from .wechat import WeChatFetcher
 from .bilibili import BilibilitFetcher
+from .x import XFetcher
 from app.utils.logger import logger
 from app.models.request import FetchRequest
 from app.models.author import AuthorInfo
@@ -22,6 +23,7 @@ class ContentFetcherService:
             YouTubeFetcher(),
             XiaoYuZhouFetcher(),
             ApplePodcastFetcher(),
+            XFetcher(),
             WebPageFetcher()
         ]
     
