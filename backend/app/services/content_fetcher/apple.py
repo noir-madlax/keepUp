@@ -11,6 +11,7 @@ import urllib.parse
 from app.utils.logger import logger
 from datetime import datetime, timedelta
 from app.utils.decorators import retry_decorator
+from app.services.content_fetcher.apple_audio import resolve_apple_audio_url
 
 class ApplePodcastFetcher(ContentFetcher):
     """Apple Podcast 内容获取器"""
@@ -119,7 +120,25 @@ class ApplePodcastFetcher(ContentFetcher):
             raise e
             
     async def _get_audio_url(self, page_url: str) -> Optional[str]:
-        """获取音频文件URL"""
+        """获取音频文件URL。优先 iTunes Lookup，页面 JSON 仅作兜底。"""
+        itunes_url = self._get_audio_url_from_itunes(page_url)
+        if itunes_url:
+            return itunes_url
+        return self._get_audio_url_from_page(page_url)
+
+    def _get_audio_url_from_itunes(self, page_url: str) -> Optional[str]:
+        try:
+            audio_url = resolve_apple_audio_url(page_url)
+            if audio_url:
+                logger.info(f"从 iTunes 获取到音频URL: {audio_url}")
+                return audio_url
+            logger.warning(f"iTunes lookup 未找到音频: {page_url}")
+            return None
+        except Exception as e:
+            logger.error(f"iTunes 获取音频URL失败: {str(e)}", exc_info=True)
+            return None
+
+    def _get_audio_url_from_page(self, page_url: str) -> Optional[str]:
         try:
             session = requests.Session()
             response = session.get(page_url, verify=False, timeout=30)
@@ -130,15 +149,29 @@ class ApplePodcastFetcher(ContentFetcher):
             
             if meta_element:
                 data_array = json.loads(meta_element.string)
+                if not isinstance(data_array, list):
+                    return None
                 for item in data_array:
-                    if 'data' in item and 'shelves' in item['data']:
-                        for shelf in item['data']['shelves']:
-                            if 'items' in shelf:
-                                for shelf_item in shelf['items']:
-                                    if 'episodeOffer' in shelf_item:
-                                        episode_data = shelf_item['episodeOffer']
-                                        if 'streamUrl' in episode_data:
-                                            return episode_data['streamUrl']
+                    if not isinstance(item, dict):
+                        continue
+                    data = item.get('data')
+                    if not isinstance(data, dict) or 'shelves' not in data:
+                        continue
+                    shelves = data.get('shelves')
+                    if not isinstance(shelves, list):
+                        continue
+                    for shelf in shelves:
+                        if not isinstance(shelf, dict) or 'items' not in shelf:
+                            continue
+                        shelf_items = shelf.get('items')
+                        if not isinstance(shelf_items, list):
+                            continue
+                        for shelf_item in shelf_items:
+                            if not isinstance(shelf_item, dict) or 'episodeOffer' not in shelf_item:
+                                continue
+                            episode_data = shelf_item.get('episodeOffer')
+                            if isinstance(episode_data, dict) and episode_data.get('streamUrl'):
+                                return episode_data['streamUrl']
             return None
             
         except Exception as e:
