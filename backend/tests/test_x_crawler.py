@@ -127,6 +127,13 @@ class SerpAPIKeyPoolTest(unittest.TestCase):
         with patch.dict(os.environ, {"SERPAPI_KEY": "k1", "SERPAPI_KEYS": "k2, k1 , k3, ,k2"}, clear=False):
             self.assertEqual(load_serpapi_keys(), ["k1", "k2", "k3"])
 
+    def test_load_keys_mixed_case_env(self):
+        env = {k: v for k, v in os.environ.items() if k.lower() not in ("serpapi_key", "serpapi_keys")}
+        env["serpAPI_KEY"] = "mixed-k1"
+        env["serpAPI_KEYS"] = "mixed-k2,mixed-k1"
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(load_serpapi_keys(), ["mixed-k1", "mixed-k2"])
+
     def test_rotates_on_exhausted_key_and_never_leaks_key_in_repr(self):
         pool = SerpAPIKeyPool(["secret-key-1", "secret-key-2"])
         self.assertNotIn("secret-key-1", repr(pool))

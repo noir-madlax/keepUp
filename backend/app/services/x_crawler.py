@@ -19,6 +19,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -247,10 +248,30 @@ def render_x_article_blocks(article: Optional[Dict[str, Any]]) -> Tuple[str, str
 # SerpAPI 多 Key 池（与 SupadataKeyPool 同款轮换机制）
 # ---------------------------------------------------------------------------
 
+def _getenv_case_insensitive(*names: str) -> str:
+    for name in names:
+        val = (os.getenv(name) or "").strip()
+        if val:
+            return val
+    lowered = {k.lower(): v for k, v in os.environ.items()}
+    for name in names:
+        val = (lowered.get(name.lower()) or "").strip()
+        if val:
+            return val
+    return ""
+
+
 def load_serpapi_keys() -> List[str]:
-    """SERPAPI_KEY 优先，再拼接 SERPAPI_KEYS（逗号分隔，去重保序）。"""
-    primary = (os.getenv("SERPAPI_KEY") or "").strip()
-    extras_raw = os.getenv("SERPAPI_KEYS") or ""
+    """SERPAPI_KEY（兼容 serpAPI_KEY 等大小写）优先，再拼接 SERPAPI_KEYS（逗号分隔，去重保序）。"""
+    primary = _getenv_case_insensitive("SERPAPI_KEY", "serpAPI_KEY")
+    if not primary:
+        try:
+            from app.config import settings
+
+            primary = (getattr(settings, "SERPAPI_KEY", None) or "").strip()
+        except Exception:
+            primary = ""
+    extras_raw = _getenv_case_insensitive("SERPAPI_KEYS", "serpAPI_KEYS")
     ordered: List[str] = []
     seen: set[str] = set()
 
@@ -553,7 +574,8 @@ class QuotaTracker:
         with pool._lock:
             key_entries = [(i + 1, k, i in pool._exhausted) for i, k in enumerate(pool._keys)]
 
-        for key_index, api_key, exhausted in key_entries:
+        def _fetch_one(item: Tuple[int, str, bool]) -> Dict[str, Any]:
+            key_index, api_key, exhausted = item
             entry: Dict[str, Any] = {
                 "key_index": key_index,
                 "exhausted_in_process": exhausted,
@@ -578,14 +600,23 @@ class QuotaTracker:
                             "remaining_credits": rem_c,
                         }
                     )
-                    total_max += max_c
-                    total_used += used_c
-                    total_remaining += rem_c
                 else:
                     entry.update({"status": f"http_{resp.status_code}"})
             except Exception as exc:
                 entry.update({"status": "error", "error": str(exc)[:120]})
-            keys_info.append(entry)
+            return entry
+
+        if len(key_entries) > 1:
+            with ThreadPoolExecutor(max_workers=min(8, len(key_entries))) as executor:
+                keys_info = list(executor.map(_fetch_one, key_entries))
+        else:
+            keys_info = [_fetch_one(item) for item in key_entries]
+
+        for entry in keys_info:
+            if entry.get("status") == "ok":
+                total_max += int(entry.get("max_credits") or 0)
+                total_used += int(entry.get("used_credits") or 0)
+                total_remaining += int(entry.get("remaining_credits") or 0)
 
         result = {
             "provider": "supadata",
