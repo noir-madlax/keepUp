@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { isLoggedIn } from '../_shared/auth.ts';
 
 const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.45.4');
 
@@ -12,6 +13,7 @@ const cors = {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
+    if (!await isLoggedIn(req)) return jsonResp({ error: '请先登录' }, 401);
     const { question, top_k = 20, score_threshold = 0.15 } = await req.json();
     if (!question?.trim()) {
       return jsonResp({ error: '问题不能为空' }, 400);

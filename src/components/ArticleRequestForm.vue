@@ -367,6 +367,7 @@ import { useRouter } from 'vue-router'
 
 // 添加 auth store
 import { useAuthStore } from '../stores/auth'
+import { authFetch, AuthRequiredError, getAuthHeaders } from '../utils/authFetch'
 const authStore = useAuthStore()
 const router = useRouter()
 
@@ -648,7 +649,7 @@ const submitRequest = async () => {
     const platform = getPlatformFromUrl(requestUrl.value)
 
     // 发送请求并等待响应
-    const response = await fetch('/api/workflow/process', {
+    const response = await authFetch('/api/workflow/process', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -891,6 +892,8 @@ const submitFileRequest = async () => {
     formData.append('summary_languages', JSON.stringify(fileSummaryLanguages.value))
     formData.append('user_id', authStore.user?.id || '')
 
+    const authHeaders = await getAuthHeaders()
+
     // 使用 XMLHttpRequest 来获取上传进度
     const response = await new Promise<UploadResponse>((resolve, reject) => {
       const xhr = new XMLHttpRequest()
@@ -904,6 +907,8 @@ const submitFileRequest = async () => {
       xhr.onload = () => {
         if (xhr.status === 200) {
           resolve(JSON.parse(xhr.response))
+        } else if (xhr.status === 401) {
+          reject(new AuthRequiredError())
         } else {
           reject(new Error(xhr.statusText))
         }
@@ -912,6 +917,7 @@ const submitFileRequest = async () => {
       xhr.onerror = () => reject(new Error('Network Error'))
       
       xhr.open('POST', '/api/workflow/upload')
+      Object.entries(authHeaders).forEach(([name, value]) => xhr.setRequestHeader(name, value))
       xhr.send(formData)
     })
 
@@ -1000,7 +1006,7 @@ const quickSubmit = async (url: string) => {
     const platform = getPlatformFromUrl(url)
     
     // 发送请求，默认使用英文
-    const response = await fetch('/api/workflow/process', {
+    const response = await authFetch('/api/workflow/process', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

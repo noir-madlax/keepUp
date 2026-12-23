@@ -164,6 +164,7 @@ export default {
     scrollToLoadMore: 'Scroll to load more',
     noMoreData: 'No more data',
     pleaseLogin: 'Please login first',
+    loginExpired: '登录已过期，请重新登录',
     edit: 'Edit Article',
     cancel: '取消',
     confirm: '确定',

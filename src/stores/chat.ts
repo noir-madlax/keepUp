@@ -14,6 +14,7 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from './auth'
 import { truncate, truncateSync } from 'fs'
 import { useI18n } from 'vue-i18n'
+import { authFetch, AuthRequiredError } from '../utils/authFetch'
 
 // 2024-01-19 14:30: 添加超时和重试相关的常量
 const TIMEOUT_MS = 7000 // 7秒超时
@@ -67,7 +68,7 @@ const handleSSE = async (
     }, TIMEOUT_MS)
 
     try {
-      const response = await fetch(url, init)
+      const response = await authFetch(url, init)
       if (!response.ok) {
         throw new Error(`网络响应不是 OK: ${response.statusText}`)
       }
@@ -132,6 +133,11 @@ const handleSSE = async (
       }
     } catch (error) {
       console.log('SSE 连接发生错误:', error)
+      if (error instanceof AuthRequiredError) {
+        // 登录失效时重试没有意义，直接提示重新登录
+        onError(error)
+        return
+      }
       // 2024-01-19 18:00: 只有在非用户主动中止时才重试和显示错误
       if (!isUserAborted) {
         if (retryCount < MAX_RETRIES) {
@@ -518,7 +524,7 @@ export const useChatStore = defineStore('chat', () => {
               retryCount++
               cleanupBeforeRetry()
             }
-            ElMessage.error(t('chat.errors.aiResponseFailed'))
+            ElMessage.error(error instanceof AuthRequiredError ? error.message : t('chat.errors.aiResponseFailed'))
           }
           currentAIMessage.value = null
           isAIResponding.value = false

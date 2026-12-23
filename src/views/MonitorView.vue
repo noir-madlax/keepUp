@@ -50,6 +50,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import MonitorCard from '../components/MonitorCard.vue'
 import { supabase } from '../supabaseClient'
+import { authFetch } from '../utils/authFetch'
 
 interface Website {
   slug: string
@@ -135,7 +136,7 @@ async function handleRefresh(siteSlug: string) {
 
   try {
     // 调用API触发抓取
-    const response = await fetch(`/api/trigger-scrape?site=${siteSlug}`, {
+    const response = await authFetch(`/api/trigger-scrape?site=${siteSlug}`, {
       method: 'POST'
     })
 

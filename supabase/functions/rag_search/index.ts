@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { isLoggedIn } from '../_shared/auth.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -14,6 +15,17 @@ Deno.serve(async (req)=>{
     });
   }
   try {
+    if (!await isLoggedIn(req)) {
+      return new Response(JSON.stringify({
+        error: '请先登录'
+      }), {
+        status: 401,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json'
+        }
+      });
+    }
     const { question, top_k = 20, score_threshold = 0.15 } = await req.json();
     if (!question || question.trim().length === 0) {
       return new Response(JSON.stringify({

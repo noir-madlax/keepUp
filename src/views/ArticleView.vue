@@ -581,6 +581,7 @@ import type { ChatSession, Position } from '../types/chat'
 import type { TextMark } from '@/utils/textPosition'
 import { useArticleStore } from '../stores/article'
 import { trackEvent } from '@/utils/analytics'
+import { authFetch } from '@/utils/authFetch'
 import FeedbackForm from '../components/feedback/FeedbackForm.vue'
 import { useFeedbackStore } from '../stores/feedback'
 import LoadingSpinner from '../components/LoadingSpinner.vue'
@@ -1173,7 +1174,7 @@ const handleScroll = () => {
 const recordArticleView = async (userId: string, articleId: number) => {
   try {
     // 2024-12-30: 调用后端API来记录访问，这样会触发viewer_count的更新
-    const response = await fetch('/api/article-views/record', {
+    const response = await authFetch('/api/article-views/record', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -420,8 +420,11 @@ git push origin main
 
 **方式 1: 通过 Vercel API** (推荐，快速)
 
+接口需要登录。最简单的方式是登录网站后在 `/monitor` 页面点刷新；用命令行时把登录 Token 放进环境变量 `KEEPUP_TOKEN`。
+
 ```bash
 curl -X POST "https://keep-up-nine.vercel.app/api/trigger-scrape?site={渠道}" \
+  -H "Authorization: Bearer $KEEPUP_TOKEN" \
   -H "Content-Type: application/json"
 ```
 
@@ -435,6 +438,7 @@ curl -X POST "https://keep-up-nine.vercel.app/api/trigger-scrape?site={渠道}" 
 
 ```bash
 curl -X POST "https://keep-up-nine.vercel.app/api/trigger-scrape" \
+  -H "Authorization: Bearer $KEEPUP_TOKEN" \
   -H "Content-Type: application/json"
 ```
 

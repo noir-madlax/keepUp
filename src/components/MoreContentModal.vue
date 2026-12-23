@@ -172,6 +172,7 @@
 import { ref, defineProps, defineEmits, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
+import { authFetch } from '../utils/authFetch'
 
 const { t } = useI18n()
 
@@ -249,7 +250,7 @@ const handleSubmit = async () => {
     }
 
     // 发送请求
-    const response = await fetch('/api/workflow/append', {
+    const response = await authFetch('/api/workflow/append', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

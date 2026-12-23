@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings
-from typing import Optional, List
+from typing import Literal, Optional, List
 from app.utils.logger import logger
 from app.utils.redact import mask_url_credentials
 import os
@@ -72,6 +72,11 @@ class Settings(BaseSettings):
     BGUTIL_PROVIDER_URL: Optional[str] = None
     PO_TOKEN_TTL: int = 6  # PO Token 缓存时间（小时）
     
+    # 访问控制：团队 key（Cursor skill 使用）与拦截开关
+    # off 不检查；observe 只记录不拦截；enforce 正式拦截
+    KEEPUP_API_KEY: str = ""
+    API_AUTH_MODE: Literal["off", "observe", "enforce"] = "enforce"
+
     # CORS 配置
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

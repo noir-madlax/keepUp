@@ -164,6 +164,7 @@ export default {
     scrollToLoadMore: 'Scroll to load more',
     noMoreData: 'No more data',
     pleaseLogin: 'Please login first',
+    loginExpired: 'Your login has expired, please sign in again',
     edit: 'Edit Article',
     cancel: 'Cancel',
     confirm: 'Confirm',

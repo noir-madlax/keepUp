@@ -10,6 +10,7 @@ from app.routers import proxy
 from app.routers import x_crawler
 from app.routers import public_articles
 from app.services.scheduler import SchedulerService
+from app.utils.api_auth import ApiAuthMiddleware
 
 app = FastAPI(title="Keep Up API")
 
@@ -25,6 +26,9 @@ async def startup_event():
 async def shutdown_event():
     """应用关闭时关闭调度器"""
     scheduler.shutdown()
+
+# 访问控制。后添加的中间件在外层，因此 CORS 要放在它后面，401 响应才带跨域头
+app.add_middleware(ApiAuthMiddleware)
 
 # CORS 配置
 app.add_middleware(

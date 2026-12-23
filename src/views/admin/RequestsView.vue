@@ -169,6 +169,7 @@ import { ref, onMounted } from 'vue'
 import { format } from 'date-fns'
 import { ElMessage, ElMessageBox, ElDialog, ElButton, ElInput } from 'element-plus'
 import { supabase } from '../../supabaseClient'
+import { authFetch } from '../../utils/authFetch'
 
 interface Request {
   id: number
@@ -313,7 +314,7 @@ const truncateText = (text?: string) => {
 const handleFetchContent = async (request: Request) => {
   try {
     ElMessage.info('正在获取原文...')
-    const response = await fetch('/api/fetch-content', {
+    const response = await authFetch('/api/fetch-content', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -377,7 +378,7 @@ const handleParse = async (request: Request) => {
     }
 
     ElMessage.info('开始解析...')
-    const response = await fetch('/api/parse', {
+    const response = await authFetch('/api/parse', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -434,7 +435,7 @@ const handleParse = async (request: Request) => {
 const handleFullProcess = async (request: Request) => {
   try {
     ElMessage.info('开始处理...')
-    const response = await fetch('/api/workflow/process', {
+    const response = await authFetch('/api/workflow/process', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

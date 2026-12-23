@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { isLoggedIn } from '../_shared/auth.ts';
 
 const GENERATION_MODEL = Deno.env.get('RAG_GENERATION_MODEL') || 'gemini-3-flash-preview';
 
@@ -19,6 +20,7 @@ interface RAGSource {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
+    if (!await isLoggedIn(req)) return jsonResp({ error: '请先登录' }, 401);
     const { question, sources } = await req.json();
 
     if (!question?.trim()) {

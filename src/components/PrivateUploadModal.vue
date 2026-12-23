@@ -150,6 +150,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { authFetch } from '@/utils/authFetch'
 
 const props = defineProps<{
   modelValue: boolean
@@ -282,7 +283,7 @@ const handleSubmit = async () => {
       formData.append('text_content', textContent.value)
     }
     
-    const response = await fetch('/api/workflow/private-upload', {
+    const response = await authFetch('/api/workflow/private-upload', {
       method: 'POST',
       body: formData
     })
