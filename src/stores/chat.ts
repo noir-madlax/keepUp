@@ -14,7 +14,7 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from './auth'
 import { truncate, truncateSync } from 'fs'
 import { useI18n } from 'vue-i18n'
-import { authFetch, AuthRequiredError } from '../utils/authFetch'
+import { authFetch, AuthError } from '../utils/authFetch'
 
 // 2024-01-19 14:30: 添加超时和重试相关的常量
 const TIMEOUT_MS = 7000 // 7秒超时
@@ -133,8 +133,8 @@ const handleSSE = async (
       }
     } catch (error) {
       console.log('SSE 连接发生错误:', error)
-      if (error instanceof AuthRequiredError) {
-        // 登录失效时重试没有意义，直接提示重新登录
+      if (error instanceof AuthError) {
+        // 鉴权未通过时不重试，直接提示原因
         onError(error)
         return
       }
@@ -524,7 +524,7 @@ export const useChatStore = defineStore('chat', () => {
               retryCount++
               cleanupBeforeRetry()
             }
-            ElMessage.error(error instanceof AuthRequiredError ? error.message : t('chat.errors.aiResponseFailed'))
+            ElMessage.error(error instanceof AuthError ? error.message : t('chat.errors.aiResponseFailed'))
           }
           currentAIMessage.value = null
           isAIResponding.value = false

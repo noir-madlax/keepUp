@@ -165,6 +165,7 @@ export default {
     noMoreData: 'No more data',
     pleaseLogin: 'Please login first',
     loginExpired: 'Your login has expired, please sign in again',
+    loginCheckFailed: 'Unable to verify your login right now, please try again shortly',
     edit: 'Edit Article',
     cancel: 'Cancel',
     confirm: 'Confirm',

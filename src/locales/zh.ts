@@ -165,6 +165,7 @@ export default {
     noMoreData: 'No more data',
     pleaseLogin: 'Please login first',
     loginExpired: '登录已过期，请重新登录',
+    loginCheckFailed: '暂时无法核对登录状态，请稍后重试',
     edit: 'Edit Article',
     cancel: '取消',
     confirm: '确定',

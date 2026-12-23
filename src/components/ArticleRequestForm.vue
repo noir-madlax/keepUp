@@ -367,7 +367,7 @@ import { useRouter } from 'vue-router'
 
 // 添加 auth store
 import { useAuthStore } from '../stores/auth'
-import { authFetch, AuthRequiredError, getAuthHeaders } from '../utils/authFetch'
+import { AuthError, authFetch, getAuthHeaders, isAuthFailure } from '../utils/authFetch'
 const authStore = useAuthStore()
 const router = useRouter()
 
@@ -907,8 +907,8 @@ const submitFileRequest = async () => {
       xhr.onload = () => {
         if (xhr.status === 200) {
           resolve(JSON.parse(xhr.response))
-        } else if (xhr.status === 401) {
-          reject(new AuthRequiredError())
+        } else if (isAuthFailure(xhr.status)) {
+          reject(new AuthError(xhr.status))
         } else {
           reject(new Error(xhr.statusText))
         }
@@ -1064,6 +1064,12 @@ const quickSubmit = async (url: string) => {
     setTimeout(() => {
       notification.close()
     }, 500)
+
+    // 鉴权未通过时后端没有创建记录，不能显示卡片；保留输入内容，方便重新提交
+    if (error instanceof AuthError) {
+      ElMessage.error(error.message)
+      return
+    }
 
     // 2024-03-27: 错误时也触发更新，让错误状态在卡片中显示
     emit('uploadSuccess', url)
