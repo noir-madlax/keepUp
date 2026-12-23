@@ -1065,7 +1065,7 @@ const quickSubmit = async (url: string) => {
       notification.close()
     }, 500)
 
-    // 鉴权未通过时后端没有创建记录，不能显示卡片；保留输入内容，方便重新提交
+    // 鉴权未通过时后端没有创建记录，不能显示卡片，直接提示原因
     if (error instanceof AuthError) {
       ElMessage.error(error.message)
       return
