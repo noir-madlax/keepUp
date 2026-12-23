@@ -19,10 +19,15 @@ from app.utils.logger import logger
 
 
 class YouTubeAudioAsrProvider:
-    """yt-dlp m4a download → Supabase public URL → Tencent ASR."""
+    """yt-dlp m4a download → Supabase public URL → Tencent ASR.
+
+    yt-dlp 2026.08.19 dropped ``tv_embedded``. With a JS runtime the default
+    clients are ``visionos,web``; ``visionos`` does not need a PO token.
+    Node is passed explicitly because only Deno is enabled by default.
+    """
 
     AUDIO_FORMAT = "140/bestaudio[ext=m4a]/bestaudio"
-    PLAYER_CLIENT = "youtube:player_client=tv_embedded"
+    PLAYER_CLIENT = "youtube:player_client=visionos,web"
 
     def __init__(self) -> None:
         self.yt_dlp = shutil.which("yt-dlp") or "yt-dlp"
@@ -74,6 +79,7 @@ class YouTubeAudioAsrProvider:
             f"node:{self.node}",
             "--impersonate",
             "chrome",
+            "--force-ipv4",
             "--extractor-args",
             self.PLAYER_CLIENT,
             "-f",
@@ -91,18 +97,20 @@ class YouTubeAudioAsrProvider:
             logger.warning("[YT Audio ASR] ffmpeg not found; m4a container fixup may fail")
 
         out_tmpl = str(Path(dest_dir) / "audio.%(ext)s")
-        proxies = self._webshare_proxy_urls()
-        if not proxies:
-            logger.warning("[YT Audio ASR] no Webshare proxies; trying direct download")
-            proxies = [None]
+        # Direct first: 2026.08.19's visionos client is the fix for the old
+        # android_vr / tv_embedded 403. Webshare is only a different IP if the
+        # datacenter address itself is blocked.
+        attempts: list[tuple[str, Optional[str]]] = [("direct", None)]
+        for proxy_url in self._webshare_proxy_urls()[:4]:
+            attempts.append(("webshare", proxy_url))
 
         timeout = int(os.getenv("YOUTUBE_AUDIO_DOWNLOAD_TIMEOUT", "300"))
         last_err = "yt-dlp failed"
-        for proxy_url in proxies[:5]:
+        for label, proxy_url in attempts:
             cmd = self._base_cmd(out_tmpl)
             if proxy_url:
                 cmd.extend(["--proxy", proxy_url])
-                logger.info("[YT Audio ASR] yt-dlp webshare proxy enabled")
+            logger.info(f"[YT Audio ASR] attempt={label}")
             cmd.append(video_url)
             logger.info(f"[YT Audio ASR] download start url={video_url}")
             completed = subprocess.run(
@@ -130,7 +138,7 @@ class YouTubeAudioAsrProvider:
                 last_err = "yt-dlp finished but produced no audio file"
             else:
                 last_err = err[-800:] or last_err
-                logger.warning("[YT Audio ASR] yt-dlp attempt failed, trying next proxy")
+                logger.warning(f"[YT Audio ASR] attempt={label} failed, trying next")
             for leftover in Path(dest_dir).glob("audio.*"):
                 leftover.unlink(missing_ok=True)
 

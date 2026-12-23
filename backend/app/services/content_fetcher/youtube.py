@@ -15,11 +15,12 @@ from urllib.parse import urlparse, parse_qs
 from .base import ContentFetcher, VideoInfo
 from app.config import settings
 from app.utils.decorators import retry_decorator
+from app.utils.redact import mask_url_credentials
 from app.models.request import FetchRequest
 from app.models.author import AuthorInfo
 from app.models.article import ArticleCreate
 from app.services.transcript.fallback_provider import TranscriptFallbackProvider
-from app.services.transcript.youtube_audio import YouTubeAudioAsrProvider
+from app.services.transcript.supadata import SupadataTranscriptClient, get_process_pool
 from app.services.transcript.text_utils import build_youtube_content
 import unicodedata
 import os
@@ -189,15 +190,14 @@ class YouTubeFetcher(ContentFetcher):
                     # 兜底错误不影响主流程
                     logger.exception("[YT Fallback] Unexpected error during fallback pipeline")
 
-            # 字幕与小宇宙都失败时，下载音频走腾讯 ASR（与私密音频同一套公网 URL）
+            # 字幕与小宇宙都失败时，让 Supadata 用 Whisper 生成转写。额度用尽会换下一把 key。
             if not transcript:
                 try:
-                    user_id = (request.user_id if request else None) or "youtube-asr"
-                    logger.info("[YT Audio ASR] Captions empty. Download audio and transcribe...")
-                    provider = YouTubeAudioAsrProvider()
-                    transcript = await provider.transcribe(url, user_id)
+                    logger.info("[YT Supadata] Captions empty. Request mode=auto (native then Whisper)...")
+                    provider = SupadataTranscriptClient()
+                    transcript = await asyncio.to_thread(provider.transcribe, url, "auto")
                 except Exception:
-                    logger.exception("[YT Audio ASR] Unexpected error during audio ASR pipeline")
+                    logger.exception("[YT Supadata] Unexpected error during Whisper fallback")
                     transcript = None
 
             content = build_youtube_content(
@@ -207,7 +207,7 @@ class YouTubeFetcher(ContentFetcher):
                 transcript,
             )
             if not content:
-                logger.error("YouTube transcript unavailable after captions, XiaoYuZhou fallback, and audio ASR")
+                logger.error("YouTube transcript unavailable after captions, XiaoYuZhou fallback, and Supadata Whisper")
                 return None
 
             logger.info(f"成功获取YouTube内容，长度: {len(content)}")
@@ -333,33 +333,29 @@ class YouTubeFetcher(ContentFetcher):
     async def _get_transcript_supadata(self, video_id: str) -> Optional[str]:
         """使用Supadata API获取字幕"""
         try:
-            import os
-            from dotenv import load_dotenv
-            
-            # 确保加载环境变量
+            # 确保加载环境变量；key 池与 Whisper 共用，429 limit-exceeded 时换下一把
             load_dotenv()
-            
-            # 直接从环境变量读取，支持两种命名方式
-            supadata_key = os.getenv('SUPERDATA_KEY') or os.getenv('superdata_KEY')
-            if not supadata_key:
-                logger.warning("SUPERDATA_KEY或superdata_KEY未配置，跳过Supadata API")
+            pool = get_process_pool()
+            if pool.configured_count == 0:
+                logger.warning("SUPERDATA_KEY、superdata_KEY或SUPERDATA_KEYS未配置，跳过Supadata API")
                 return None
             
             logger.info(f"使用Supadata API获取字幕: {video_id}")
             
             url = "https://api.supadata.ai/v1/youtube/transcript"
-            headers = {'x-api-key': supadata_key}
             params = {
                 'videoId': video_id,
                 'text': 'true'  # 获取纯文本格式，必须是字符串
             }
             
-            # 在线程池中执行HTTP请求
+            # 在线程池中执行HTTP请求（limit-exceeded 时用下一把 key 重试同一请求）
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(
                 None,
-                lambda: requests.get(url, headers=headers, params=params, timeout=30)
+                lambda: pool.request(url, params=params, timeout=30).response,
             )
+            if response is None:
+                return None
             
             if response.status_code == 200:
                 data = response.json()
@@ -394,7 +390,7 @@ class YouTubeFetcher(ContentFetcher):
         try:
             # 检查是否配置了代理
             if settings.USE_PROXY and settings.PROXY_URL:
-                logger.info(f"为字幕获取配置代理: {settings.PROXY_URL}")
+                logger.info(f"为字幕获取配置代理: {mask_url_credentials(settings.PROXY_URL)}")
                 # 在线程池中执行字幕获取
                 loop = asyncio.get_event_loop()
                 transcript_list = await loop.run_in_executor(
@@ -446,7 +442,7 @@ class YouTubeFetcher(ContentFetcher):
                 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
             })
             
-            logger.info(f"使用新版API和自定义Session获取字幕: {proxy_url}")
+            logger.info(f"使用新版API和自定义Session获取字幕: {mask_url_credentials(proxy_url)}")
             
             # 使用新版API，传递自定义的http_client
             api = YouTubeTranscriptApi(http_client=session)

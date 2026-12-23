@@ -1,6 +1,7 @@
 from pydantic_settings import BaseSettings
 from typing import Optional, List
 from app.utils.logger import logger
+from app.utils.redact import mask_url_credentials
 import os
 
 class Settings(BaseSettings):
@@ -101,6 +102,6 @@ class Settings(BaseSettings):
         # 确保 USE_PROXY 是布尔值
         if isinstance(self.USE_PROXY, str):
             self.USE_PROXY = self.USE_PROXY.lower() == 'true'
-        logger.info(f"代理配置 - USE_PROXY: {self.USE_PROXY}, PROXY_URL: {self.PROXY_URL}")
+        logger.info(f"代理配置 - USE_PROXY: {self.USE_PROXY}, PROXY_URL: {mask_url_credentials(self.PROXY_URL)}")
 
 settings = Settings() 
