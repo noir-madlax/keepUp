@@ -8,6 +8,7 @@ from app.routers import chat
 from app.routers import article_views
 from app.routers import proxy
 from app.routers import x_crawler
+from app.routers import public_articles
 from app.services.scheduler import SchedulerService
 
 app = FastAPI(title="Keep Up API")
@@ -42,6 +43,7 @@ app.include_router(chat.router)
 app.include_router(article_views.router)
 app.include_router(proxy.router)
 app.include_router(x_crawler.router)
+app.include_router(public_articles.router)
 
 if __name__ == "__main__":
     import uvicorn
